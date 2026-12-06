@@ -62,7 +62,8 @@ jobs:
       - name: Build recovery boot image
         shell: bash
         run: |
-          set -euo pipefail
+          # AOSP envsetup uses unset variables while initializing its shell.
+          set -eo pipefail
           cd "$AERA_SOURCE_DIR"
           export AERA_BUILD_DEVICE=spes
           source build/envsetup.sh
