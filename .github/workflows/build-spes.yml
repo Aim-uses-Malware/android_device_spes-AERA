@@ -11,10 +11,8 @@ permissions:
 jobs:
   build:
     name: Build boot.img
-    runs-on: [self-hosted, linux, x64, aera-build]
+    runs-on: ubuntu-24.04
     timeout-minutes: 360
-    env:
-      AERA_SOURCE_DIR: ${{ vars.AERA_SOURCE_DIR || '/srv/android/AERA_16.0' }}
     steps:
       - name: Check out device tree
         uses: actions/checkout@v6
@@ -25,21 +23,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          workspace=$(realpath "$GITHUB_WORKSPACE")
-          source_dir=$(realpath -m "$AERA_SOURCE_DIR")
-          case "$source_dir/" in
-            "$workspace/"*)
-              echo "AERA_SOURCE_DIR must be outside GITHUB_WORKSPACE." >&2
-              exit 1
-              ;;
-          esac
-          case "$workspace/" in
-            "$source_dir/"*)
-              echo "GITHUB_WORKSPACE must be outside AERA_SOURCE_DIR." >&2
-              exit 1
-              ;;
-          esac
-          export AERA_SOURCE_DIR="$source_dir"
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex g++-multilib gcc-multilib \
+            git git-lfs gnupg gperf lib32readline-dev lib32z1-dev libelf-dev \
+            liblz4-tool libncurses-dev libssl-dev libxml2-utils lzop \
+            python3 rsync unzip xsltproc zip zlib1g-dev
+
+          sudo install -d -m 0755 /usr/local/bin
+          sudo curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo \
+            -o /usr/local/bin/repo
+          sudo chmod 0755 /usr/local/bin/repo
+
+          export AERA_SOURCE_DIR="$RUNNER_TEMP/AERA_16.0"
+          echo "AERA_SOURCE_DIR=$AERA_SOURCE_DIR" >> "$GITHUB_ENV"
           mkdir -p "$AERA_SOURCE_DIR"
           cd "$AERA_SOURCE_DIR"
           if [[ ! -f build/envsetup.sh ]]; then
@@ -70,7 +67,7 @@ jobs:
           export AERA_BUILD_DEVICE=spes
           source build/envsetup.sh
           lunch twrp_spes-bp2a-eng
-          mka adbd bootimage
+          mka -j2 adbd bootimage
 
           product_out="$AERA_SOURCE_DIR/out/target/product/spes"
           image="$product_out/boot.img"

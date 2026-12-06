@@ -60,20 +60,17 @@ The tree builds without them.
 ## GitHub Actions build
 
 The workflow at `.github/workflows/build-spes.yml` builds on pushes to the
-configured branches or manually from the Actions tab. Android source synchronization and
-compilation need a dedicated Linux x86_64 self-hosted runner with the `aera-build`
-label, the Android build packages installed, and enough disk space for the AERA
-manifest and build output. A standard hosted runner does not have enough space
-for this source tree.
+configured branches or manually from the Actions tab, using GitHub-hosted
+Ubuntu 24.04. It installs the Android build packages and `repo` tool, syncs the
+AERA manifest, and builds with two parallel jobs to limit memory use.
 
 The workflow initializes the AERA `aera-16.0` manifest if needed, syncs it,
 builds `boot.img`, checks the recovery ramdisk against the 40 MiB device limit,
-and uploads the image plus SHA-256 checksum as a 14-day artifact. Set the
-repository Actions variable `AERA_SOURCE_DIR` if the source checkout is not at
-`/srv/android/AERA_16.0`. Install the GitHub self-hosted runner on the build
-machine with labels `self-hosted`, `linux`, `x64`, and `aera-build`, using
-Actions Runner 2.329.0 or newer; ensure it has `git`, Google's `repo`, `rsync`,
-Python, and the packages required by AOSP.
+and uploads the image plus SHA-256 checksum as a 14-day artifact. Standard
+GitHub-hosted Linux runners currently provide 14 GB of disk, so the AERA source
+sync or build may fail if the checkout and output exceed the available space.
+If that happens, a larger GitHub-hosted runner or a local WSL build will be
+needed.
 
 The build image is only for boot testing. Follow the safe install steps below:
 the raw `boot.img` must not be flashed directly over the installed Android boot
