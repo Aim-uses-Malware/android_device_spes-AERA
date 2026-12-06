@@ -1,5 +1,4 @@
 #
-# Copyright (C) 2025 The Android Open Source Project
 # Copyright (C) 2021 The LineageOS Project
 #
 # SPDX-License-Identifier: Apache-2.0

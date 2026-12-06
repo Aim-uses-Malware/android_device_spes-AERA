@@ -1,38 +1,123 @@
-# AERA Recovery Project device tree for Redmi Note 11 / Redmi Note 11 NFC
+# AERA Recovery Project device tree for Xiaomi Redmi Note 11
 
-Device codenames: `spes`, `spesn`
+Device codename: `spes`
 
-Platform: Qualcomm SM6225 Snapdragon 680 (`bengal`), Adreno 610
-Partition layout: virtual A/B, dynamic partitions, boot header v3, no separate
-recovery partition (AERA lives in `boot`, `BOARD_USES_RECOVERY_AS_BOOT`)
+The image also detects the Redmi Note 11 NFC (`spesn`), which shares the
+board, from `ro.boot.product.hardware.sku`, but that variant is untested and
+not claimed as supported.
 
-This tree is the AERA port of the OrangeFox `device_xiaomi_spes_orangefox`
-(`fox-12.1`) tree. History and authorship of the original tree are preserved
-upstream; keep it when importing this into the AERA organisation.
+Platform: Qualcomm SM6225 (`bengal`, Snapdragon 680), Adreno 610
+Boot layout: A/B with Virtual A/B, boot header v3 + `vendor_boot`, recovery
+inside `boot` (no recovery partition)
 
-## Hardware support (inherited from the OrangeFox tree, re-verify on AERA)
+Upstream port and hardware test by Michael Xavier. Status: **beta, unofficial**:
+tested on one `spes` (2201117TG) running EvolutionX 16.0 11.10.
 
-- Display and touch
-- File-based encryption (FBE v2, metadata encryption, wrapped keys, Keymaster 4.1)
-- A/B flashing, backup/restore, ADB, MTP, and fastbootd
-- Haptics
+## Hardware support
 
-The proprietary libraries under `recovery/root/vendor` were extracted from the
-stock spes firmware. Do not reuse them on another platform.
+Verified on hardware:
+
+- Display (AMOLED 1080x2400, 90 Hz), touch, buttons, landscape rotation
+- File-based encryption (FBE v2 + metadata, wrapped keys): PIN, pattern and no
+  lock; Keymaster 4.1 / Gatekeeper 1.0 QTI
+- Backup and restore, ADB, ADB sideload, MTP, fastbootd, USB OTG
+- Wi-Fi (WLAN firmware on the modem DSP, brought up on demand)
+- Mobile data (internet only, 4G): dual SIM, SIM switching and auto-connect on
+  boot
+- Haptics (PMIC LED-class vibrator) and flashlight
+- PC Connection, plugin store and AERA Browser
+- Permanent installation into `boot` with the installed kernel kept
+
+Not available: Root Manager (non-GKI 4.19 kernel). Untested: SIM PIN entry.
 
 ## Build
 
 ```sh
-cd ~/android/AERA_16.0
-git clone -b aera-16.0 \
-  git@github.com:AERA-Recovery/android_device_xiaomi_spes-AERA.git \
-  device/xiaomi/spes
-# kernel source, see twrp.dependencies
-git clone -b <branch> https://github.com/muralivijay/kernel_xiaomi_spes kernel/xiaomi/spes
+repo init -u https://github.com/AERA-Recovery/android_manifest.git -b aera-16.0 --depth=1
+repo sync -c --no-clone-bundle --no-tags -j$(nproc)
+git clone -b <device-tree-branch> <device-tree-url> device/xiaomi/spes
+export AERA_BUILD_DEVICE=spes
 source build/envsetup.sh
 lunch twrp_spes-bp2a-eng
 mka adbd bootimage
 ```
 
-Because recovery is part of `boot`, the artefact is `boot.img` (and
-`vendor_boot.img` where applicable) under `out/target/product/spes/`.
+The output is `out/target/product/spes/boot.img` (also copied as
+`AERA-R1.0-*-spes.img`). The target is `bootimage`, not `recoveryimage`,
+because the recovery ramdisk lives in `boot`.
+
+The spes bootloader accepts `fastboot boot` but never starts the kernel when
+the ramdisk is 42.4 MB or more (41.5 MB boots). The tree therefore uses
+`AERA_USE_EXTREME_COMPRESSION` and drops the CJK fallback fonts; check the
+size of `ramdisk-recovery.img` (keep it at or below 40 MB) after adding
+anything to the ramdisk.
+
+The published beta was built with generic `bootable/recovery` fixes that are
+proposed upstream, one commit each, on
+[michaaels/android_bootable_recovery `spes-fixes`](https://github.com/michaaels/android_bootable_recovery/commits/spes-fixes).
+The tree builds without them.
+
+## GitHub Actions build
+
+The workflow at `.github/workflows/build-spes.yml` builds on pushes to the
+configured branches or manually from the Actions tab. Android source synchronization and
+compilation need a dedicated Linux x86_64 self-hosted runner with the `aera-build`
+label, the Android build packages installed, and enough disk space for the AERA
+manifest and build output. A standard hosted runner does not have enough space
+for this source tree.
+
+The workflow initializes the AERA `aera-16.0` manifest if needed, syncs it,
+builds `boot.img`, checks the recovery ramdisk against the 40 MiB device limit,
+and uploads the image plus SHA-256 checksum as a 14-day artifact. Set the
+repository Actions variable `AERA_SOURCE_DIR` if the source checkout is not at
+`/srv/android/AERA_16.0`. Install the GitHub self-hosted runner on the build
+machine with labels `self-hosted`, `linux`, `x64`, and `aera-build`, using
+Actions Runner 2.329.0 or newer; ensure it has `git`, Google's `repo`, `rsync`,
+Python, and the packages required by AOSP.
+
+The build image is only for boot testing. Follow the safe install steps below:
+the raw `boot.img` must not be flashed directly over the installed Android boot
+image.
+
+## Install
+
+Test first without writing anything:
+
+```sh
+fastboot boot boot.img
+```
+
+Do not flash the built `boot.img` as is: its header declares the far-future
+patch level that recovery decryption needs, and Android must not boot with
+it. To install, back up `boot` (and `persist`, `modemst1`, `modemst2`, `fsg`,
+`fsc`), then keep the kernel and header of the installed `boot` and replace
+only the ramdisk:
+
+```sh
+unpack_bootimg.py --boot_img stock_boot.img --out st
+unpack_bootimg.py --boot_img boot.img --out ae
+mkbootimg.py --header_version 3 --kernel st/kernel --ramdisk ae/ramdisk \
+    --os_version <stock os version> --os_patch_level <stock patch level> \
+    --cmdline "" --output aera_boot.img
+fastboot boot aera_boot.img     # must boot Android normally
+fastboot flash boot aera_boot.img
+```
+
+`adb reboot recovery` then enters AERA. To undo, flash the stock `boot`.
+
+## Prebuilt kernel and proprietary files
+
+The kernel (`prebuilt/kernel`, 4.19.325, provenance in `prebuilt/kernel.info`,
+source: [Evolution-X-Devices/kernel_xiaomi_sm6225 `cfe9fb6`](https://github.com/Evolution-X-Devices/kernel_xiaomi_sm6225/commit/cfe9fb687febaf32b2e237518604edd9867a0cee))
+and the vendor files under `recovery/root/vendor` were extracted from the
+EvolutionX 16.0 11.10 build for spes (`tools/extract-stock-kernel.sh`,
+`tools/extract-files.sh`, checksums in `tools/blobs.sha256`). Use the image
+with matching firmware; do not reuse these files on another device.
+
+## Credits
+
+Board values from the OrangeFox spes tree (Jashkirat, fox-12.1) and LineageOS.
+Conventions from the official AERA trees; the mobile data provider is derived
+from the official `infiniti` tree (`f7fca594`), with dual SIM support added
+(empty UIM provisioning sessions are filled and the modem's default data
+subscription follows the selected SIM).

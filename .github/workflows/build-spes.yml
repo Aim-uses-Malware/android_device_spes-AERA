@@ -1,0 +1,104 @@
+name: Build AERA Recovery for spes
+
+on:
+  push:
+    branches: [AERA-16, aera-16.0, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build boot.img
+    runs-on: [self-hosted, linux, x64, aera-build]
+    timeout-minutes: 360
+    env:
+      AERA_SOURCE_DIR: ${{ vars.AERA_SOURCE_DIR || '/srv/android/AERA_16.0' }}
+    steps:
+      - name: Check out device tree
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Prepare AERA source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace=$(realpath "$GITHUB_WORKSPACE")
+          source_dir=$(realpath -m "$AERA_SOURCE_DIR")
+          case "$source_dir/" in
+            "$workspace/"*)
+              echo "AERA_SOURCE_DIR must be outside GITHUB_WORKSPACE." >&2
+              exit 1
+              ;;
+          esac
+          case "$workspace/" in
+            "$source_dir/"*)
+              echo "GITHUB_WORKSPACE must be outside AERA_SOURCE_DIR." >&2
+              exit 1
+              ;;
+          esac
+          export AERA_SOURCE_DIR="$source_dir"
+          mkdir -p "$AERA_SOURCE_DIR"
+          cd "$AERA_SOURCE_DIR"
+          if [[ ! -f build/envsetup.sh ]]; then
+            repo init -u https://github.com/AERA-Recovery/android_manifest.git -b aera-16.0 --depth=1
+          fi
+          repo sync -c --no-clone-bundle --no-tags -j"$(nproc)"
+          mkdir -p device/xiaomi/spes
+          rsync -a --delete --exclude='.git/' "$GITHUB_WORKSPACE/" device/xiaomi/spes/
+
+          # Remove remnants from the earlier, unverified draft tree.
+          rm -rf device/xiaomi/spes/bootctrl device/xiaomi/spes/gpt-utils
+          rm -f device/xiaomi/spes/PORTING_NOTES.md device/xiaomi/spes/twrp.dependencies
+          rm -f device/xiaomi/spes/recovery/root/system/bin/beforereboot.sh
+          rm -f device/xiaomi/spes/recovery/root/system/bin/overrideprops.sh
+          rm -f device/xiaomi/spes/recovery/root/system/etc/recovery.fstab
+          rm -f device/xiaomi/spes/recovery/root/ueventd.qcom.rc
+          rm -rf device/xiaomi/spes/recovery/root/vendor/etc/vintf/manifest
+          rm -f device/xiaomi/spes/recovery/root/vendor/lib64/libkeystore-engine-wifi-hidl.so
+          rm -f device/xiaomi/spes/recovery/root/vendor/lib64/libkeystore-wifi-hidl.so
+          rm -f device/xiaomi/spes/recovery/root/vendor/lib64/libqdutils.so
+          rm -f device/xiaomi/spes/recovery/root/vendor/lib64/libqservice.so
+
+      - name: Build recovery boot image
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$AERA_SOURCE_DIR"
+          export AERA_BUILD_DEVICE=spes
+          source build/envsetup.sh
+          lunch twrp_spes-bp2a-eng
+          mka adbd bootimage
+
+          product_out="$AERA_SOURCE_DIR/out/target/product/spes"
+          image="$product_out/boot.img"
+          test -s "$image"
+
+          ramdisk="$product_out/ramdisk-recovery.img"
+          if [[ -s "$ramdisk" ]]; then
+            ramdisk_bytes=$(stat -c '%s' "$ramdisk")
+            if (( ramdisk_bytes > 41943040 )); then
+              echo "Recovery ramdisk is ${ramdisk_bytes} bytes; spes bootloader limit is 40 MiB." >&2
+              exit 1
+            fi
+          fi
+
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          output_name="AERA-R1.0-${GITHUB_SHA:0:7}-spes.img"
+          cp "$image" "$GITHUB_WORKSPACE/artifacts/$output_name"
+          sha256sum "$GITHUB_WORKSPACE/artifacts/$output_name" \
+            > "$GITHUB_WORKSPACE/artifacts/SHA256SUMS.txt"
+          if [[ -s "$ramdisk" ]]; then
+            printf 'recovery_ramdisk_bytes=%s\n' "$ramdisk_bytes" \
+              >> "$GITHUB_WORKSPACE/artifacts/SHA256SUMS.txt"
+          fi
+
+      - name: Upload boot image
+        uses: actions/upload-artifact@v6
+        with:
+          name: AERA-spes-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14

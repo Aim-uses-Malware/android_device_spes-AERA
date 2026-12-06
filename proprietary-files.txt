@@ -1,0 +1,67 @@
+# Proprietary blobs for spes / spesn recovery, taken ONLY from the vendor
+# partition of the firmware installed on the device.
+# Reference firmware: EvolutionX 16.0 (11.10, 2026-08-07) for spes,
+# vendor security patch 2026-05-01 (QTI Keymaster 4.1 / Gatekeeper 1.0).
+# The same file set exists in stock MIUI 14 V816.0.8.0.TGCMIXM, except that
+# MIUI ships boot control 1.1 instead of 1.2.
+#
+# Format: <source path in vendor partition>[:<destination under recovery/root>]
+# Extract with: tools/extract-files.sh [--adb | --dump <dir>]
+#
+# Destinations follow device/qcom/twrp-common: on Android 10+ trees the
+# decryption services are executed from /system/bin in recovery.
+
+# --- Decryption: TEE listener, Keymaster 4.1, Gatekeeper 1.0
+bin/qseecomd:system/bin/qseecomd
+bin/hw/android.hardware.keymaster@4.1-service-qti:system/bin/android.hardware.keymaster@4.1-service-qti
+bin/hw/android.hardware.gatekeeper@1.0-service-qti:system/bin/android.hardware.gatekeeper@1.0-service-qti
+lib64/hw/android.hardware.gatekeeper@1.0-impl-qti.so:vendor/lib64/hw/android.hardware.gatekeeper@1.0-impl-qti.so
+lib64/libQSEEComAPI.so:vendor/lib64/libQSEEComAPI.so
+lib64/libqtikeymaster4.so:vendor/lib64/libqtikeymaster4.so
+lib64/libkeymasterdeviceutils.so:vendor/lib64/libkeymasterdeviceutils.so
+lib64/libkeymasterprovision.so:vendor/lib64/libkeymasterprovision.so
+lib64/libkeymasterutils.so:vendor/lib64/libkeymasterutils.so
+lib64/libqisl.so:vendor/lib64/libqisl.so
+lib64/librpmb.so:vendor/lib64/librpmb.so
+lib64/libssd.so:vendor/lib64/libssd.so
+lib64/libdiag.so:vendor/lib64/libdiag.so
+lib64/libdrmfs.so:vendor/lib64/libdrmfs.so
+lib64/libdrmtime.so:vendor/lib64/libdrmtime.so
+lib64/libdrmutils.so:vendor/lib64/libdrmutils.so
+lib64/libtime_genoff.so:vendor/lib64/libtime_genoff.so
+lib64/libGPreqcancel.so:vendor/lib64/libGPreqcancel.so
+lib64/libGPreqcancel_svc.so:vendor/lib64/libGPreqcancel_svc.so
+lib64/libops.so:vendor/lib64/libops.so
+lib64/libqcbor.so:vendor/lib64/libqcbor.so
+lib64/libStDrvInt.so:vendor/lib64/libStDrvInt.so
+lib64/libsecureui.so:vendor/lib64/libsecureui.so
+lib64/libSecureUILib.so:vendor/lib64/libSecureUILib.so
+lib64/libsecureui_svcsock.so:vendor/lib64/libsecureui_svcsock.so
+lib64/vendor.qti.hardware.tui_comm@1.0.so:vendor/lib64/vendor.qti.hardware.tui_comm@1.0.so
+lib64/libdisplayconfig.qti.so:vendor/lib64/libdisplayconfig.qti.so
+lib64/libdisplaydebug.so:vendor/lib64/libdisplaydebug.so
+lib64/vendor.display.config@1.0.so:vendor/lib64/vendor.display.config@1.0.so
+lib64/vendor.display.config@2.0.so:vendor/lib64/vendor.display.config@2.0.so
+# vendor (VNDK) builds; only reached through LD_LIBRARY_PATH=/vendor/lib64
+lib64/libion.so:vendor/lib64/libion.so
+lib64/libdrm.so:vendor/lib64/libdrm.so
+
+# --- Boot control: android.hardware.boot@1.2 with the QTI passthrough impl
+lib64/hw/android.hardware.boot@1.0-impl-1.2-qti.so:vendor/lib64/hw/android.hardware.boot@1.0-impl-1.2-qti.so
+
+# --- Wi-Fi configuration (driver ini and supplicant config; AERA patches the
+#     ini with its stable MAC). The modem/WLAN daemons and their QMI libraries
+#     are NOT bundled: spes-wlan-up.sh runs them from the installed vendor.
+etc/wifi/WCNSS_qcom_cfg.ini:vendor/etc/wifi/WCNSS_qcom_cfg.ini
+etc/wifi/WCNSS_qcom_cfg.ini:vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini
+etc/wifi/wpa_supplicant.conf:vendor/etc/wifi/wpa_supplicant.conf
+etc/wifi/wpa_supplicant_overlay.conf:vendor/etc/wifi/wpa_supplicant_overlay.conf
+
+# --- Adreno 610 GPU firmware (KGSL loads it on first GPU open). Needed by
+# AERA Browser (WebKit -> Zink -> Turnip -> KGSL); ueventd serves /vendor/firmware.
+firmware/a630_sqe.fw:vendor/firmware/a630_sqe.fw
+firmware/a610_zap.mdt:vendor/firmware/a610_zap.mdt
+firmware/a610_zap.elf:vendor/firmware/a610_zap.elf
+firmware/a610_zap.b00:vendor/firmware/a610_zap.b00
+firmware/a610_zap.b01:vendor/firmware/a610_zap.b01
+firmware/a610_zap.b02:vendor/firmware/a610_zap.b02

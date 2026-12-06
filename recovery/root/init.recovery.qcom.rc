@@ -1,20 +1,22 @@
-import /init.recovery.qcom_decrypt.rc
+# Copyright (C) 2026 AERA Recovery Project contributors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Recovery init for spes / spesn (ro.hardware=qcom).
 
-service overrideprops /system/bin/overrideprops.sh
+import /init.recovery.qcom_decrypt.rc
+import /init.recovery.wifi.rc
+# /init.recovery.usb.rc is imported by bootable/recovery/etc/init.rc
+
+# Sets spes / spesn product props from the hardware SKU
+service variant-script /system/bin/variant-script.sh
     user root
     group root
     disabled
     oneshot
     seclabel u:r:recovery:s0
 
-service vendor.qti.vibrator /system/bin/vendor.qti.hardware.vibrator.service
-    user root
-    group root
-    disabled
-    setenv LD_LIBRARY_PATH /vendor/lib64:/vendor/lib:/system/lib64:/system/lib:/sbin
-    seclabel u:r:recovery:s0
-
-service variant-script /system/bin/variant-script.sh
+# Flashlight: AERA_FL_PATH1=/tmp/spes-torch -> TLMM GPIO85 (torch mode)
+service spes-torch-setup /system/bin/spes-torch-setup.sh
     user root
     group root
     disabled
@@ -24,13 +26,20 @@ service variant-script /system/bin/variant-script.sh
 on fs
     wait /dev/block/platform/soc/${ro.boot.bootdevice}
     symlink /dev/block/platform/soc/${ro.boot.bootdevice} /dev/block/bootdevice
+    mkdir /mnt/vendor 0775 shell system
+    mkdir /mnt/vendor/persist 0775 shell system
 
 on post-fs
+    # Installed vendor ships android.hardware.boot@1.2 (QTI impl bundled under /vendor/lib64/hw)
     start boot-hal-1-2
 
 on boot
-    start overrideprops
     start health-hal-2-1
+    # GPU for sandboxed AERA plugins (Browser): the worker runs as UID 99090.
+    # Stock ueventd gives kgsl-3d0 0666; on this pre-DMA-heap 4.19 kernel
+    # Turnip allocates through ION, so the worker also needs it read-write.
+    chmod 0666 /dev/kgsl-3d0
+    chmod 0666 /dev/ion
     start variant-script
-    start vendor.qti.vibrator
+    start spes-torch-setup
     setprop sys.usb.config adb
