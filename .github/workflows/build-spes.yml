@@ -19,6 +19,33 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Free disk space and add swap
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Удаляем ненужный софт раннера, чтобы освободить место
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo apt-get clean
+
+          # Пересоздаём своп на 16 ГБ (на /mnt, если он есть, иначе в корне)
+          sudo swapoff -a || true
+          if mountpoint -q /mnt; then
+            SWAPFILE=/mnt/swapfile
+          else
+            SWAPFILE=/swapfile
+          fi
+          sudo rm -f /mnt/swapfile /swapfile
+          sudo fallocate -l 16G "$SWAPFILE"
+          sudo chmod 600 "$SWAPFILE"
+          sudo mkswap "$SWAPFILE"
+          sudo swapon "$SWAPFILE"
+
+          free -h
+          swapon --show
+          df -h
+
       - name: Prepare AERA source tree
         shell: bash
         run: |
@@ -92,6 +119,15 @@ jobs:
             printf 'recovery_ramdisk_bytes=%s\n' "$ramdisk_bytes" \
               >> "$GITHUB_WORKSPACE/artifacts/SHA256SUMS.txt"
           fi
+
+      - name: Diagnostics
+        if: always()
+        shell: bash
+        run: |
+          free -h || true
+          swapon --show || true
+          df -h || true
+          sudo dmesg | grep -iE 'out of memory|oom|killed process' | tail -30 || true
 
       - name: Upload boot image
         uses: actions/upload-artifact@v6
