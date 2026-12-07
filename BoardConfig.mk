@@ -212,7 +212,6 @@ SPES_DROPPED_FILES := twres/fonts/wqy-microhei.ttf twres/fonts/NotoSansCJKjp-Reg
 SPES_LEGACY_FILES := \
     system/bin/beforereboot.sh \
     system/bin/overrideprops.sh \
-    system/etc/recovery.fstab \
     ueventd.qcom.rc \
     vendor/etc/vintf/manifest/android.hardware.boot@1.1.xml \
     vendor/etc/vintf/manifest/android.hardware.health@2.1.xml \
