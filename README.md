@@ -62,7 +62,8 @@ The tree builds without them.
 The workflow at `.github/workflows/build-spes.yml` builds on pushes to the
 configured branches or manually from the Actions tab, using GitHub-hosted
 Ubuntu 24.04. It installs the Android build packages and `repo` tool, syncs the
-AERA manifest, and builds with two parallel jobs to limit memory use.
+AERA manifest, limits Soong to two Go workers, and builds with one parallel job
+to reduce peak memory use on the hosted runner.
 
 The workflow initializes the AERA `aera-16.0` manifest if needed, syncs it,
 builds `boot.img`, checks the recovery ramdisk against the 40 MiB device limit,

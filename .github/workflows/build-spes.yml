@@ -93,9 +93,11 @@ jobs:
           set -eo pipefail
           cd "$AERA_SOURCE_DIR"
           export AERA_BUILD_DEVICE=spes
+          # Keep Soong's Go workers within the hosted runner's RAM budget.
+          export GOMAXPROCS=2
           source build/envsetup.sh
           lunch twrp_spes-bp2a-eng
-          mka -j2 adbd bootimage
+          mka -j1 adbd bootimage
 
           product_out="$AERA_SOURCE_DIR/out/target/product/spes"
           image="$product_out/boot.img"
