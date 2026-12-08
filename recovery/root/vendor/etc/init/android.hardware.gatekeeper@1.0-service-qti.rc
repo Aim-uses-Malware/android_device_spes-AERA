@@ -1,0 +1,6 @@
+# QTI Gatekeeper recovery service.
+service vendor.gatekeeper-1-0 /system/bin/android.hardware.gatekeeper@1.0-service-qti
+    interface android.hardware.gatekeeper@1.0::IGatekeeper default
+    class hal
+    user system
+    group system

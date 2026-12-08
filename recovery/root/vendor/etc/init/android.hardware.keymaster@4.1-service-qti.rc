@@ -1,0 +1,9 @@
+# QTI Keymaster 4.1 recovery service.
+# This implementation provides both the 4.0 and 4.1 HIDL interfaces; the
+# recovery keymaster client requests 4.0, so both interfaces must be declared.
+service vendor.keymaster-4-1 /system/bin/android.hardware.keymaster@4.1-service-qti
+    interface android.hardware.keymaster@4.0::IKeymasterDevice default
+    interface android.hardware.keymaster@4.1::IKeymasterDevice default
+    class early_hal
+    user system
+    group system drmrpc
