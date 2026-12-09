@@ -29,8 +29,15 @@ BYNAME=/dev/block/bootdevice/by-name
 # 1. Installed vendor, read-only
 mkdir -p /mnt/vendor_stock
 if ! grep -q " /mnt/vendor_stock " /proc/mounts; then
-    mount -t ext4 -o ro "/dev/block/mapper/vendor$SLOT" /mnt/vendor_stock \
-        || fail "cannot mount vendor$SLOT read-only"
+    # TWRP's logical-partition scan exposes the active vendor as this by-name
+    # alias (the actual block device is a dm-N node). Prefer it over guessing
+    # the mapper node name; Android builds may format vendor as EROFS or ext4.
+    VENDOR_BLOCK="$BYNAME/vendor$SLOT"
+    [ -e "$VENDOR_BLOCK" ] || VENDOR_BLOCK="$BYNAME/vendor"
+    [ -e "$VENDOR_BLOCK" ] || VENDOR_BLOCK="/dev/block/mapper/vendor$SLOT"
+    mount -t erofs -o ro "$VENDOR_BLOCK" /mnt/vendor_stock 2>/dev/null || \
+        mount -t ext4 -o ro "$VENDOR_BLOCK" /mnt/vendor_stock 2>/dev/null || \
+        fail "cannot mount $VENDOR_BLOCK read-only (tried EROFS and ext4)"
 fi
 [ -x /mnt/vendor_stock/bin/rmt_storage ] || fail "stock vendor has no rmt_storage"
 
