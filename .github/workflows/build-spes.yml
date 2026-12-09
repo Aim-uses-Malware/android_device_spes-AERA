@@ -2,7 +2,7 @@ name: Build AERA Recovery for spes
 
 on:
   push:
-    branches: [AERA-16, aera-16.0, main]
+    branches: [AERA-16]
   workflow_dispatch:
 
 permissions:
@@ -69,7 +69,9 @@ jobs:
           if [[ ! -f build/envsetup.sh ]]; then
             repo init -u https://github.com/AERA-Recovery/android_manifest.git -b aera-16.0 --depth=1
           fi
-          repo sync -c --no-clone-bundle --no-tags -j"$(nproc)"
+          # Limit sync fan-out too: the hosted runner has 4 vCPUs / 16 GiB,
+          # and aggressive parallel git checkouts compete with Soong for RAM.
+          repo sync -c --no-clone-bundle --no-tags -j2
           mkdir -p device/xiaomi/spes
           rsync -a --delete --exclude='.git/' "$GITHUB_WORKSPACE/" device/xiaomi/spes/
 
@@ -86,6 +88,14 @@ jobs:
           rm -f device/xiaomi/spes/recovery/root/vendor/lib64/libqdutils.so
           rm -f device/xiaomi/spes/recovery/root/vendor/lib64/libqservice.so
 
+      - name: Restore compiler cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-${{ runner.os }}-spes-${{ github.ref_name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-spes-${{ github.ref_name }}-
+
       - name: Build recovery boot image
         shell: bash
         run: |
@@ -93,11 +103,18 @@ jobs:
           set -eo pipefail
           cd "$AERA_SOURCE_DIR"
           export AERA_BUILD_DEVICE=spes
-          # Keep Soong's Go workers within the hosted runner's RAM budget.
+          # Use two compiler jobs on the 4-core/16-GiB hosted runner. Keep
+          # Soong's Go workers capped as well to avoid memory spikes.
           export GOMAXPROCS=2
+          export USE_CCACHE=1
+          export CCACHE_DIR="$RUNNER_TEMP/ccache"
+          export CCACHE_MAXSIZE=3G
+          export CCACHE_COMPRESSLEVEL=1
+          ccache -M 3G
+          ccache -z
           source build/envsetup.sh
           lunch twrp_spes-bp2a-eng
-          mka -j1 adbd bootimage
+          mka -j2 adbd bootimage
 
           product_out="$AERA_SOURCE_DIR/out/target/product/spes"
           image="$product_out/boot.img"
@@ -129,6 +146,7 @@ jobs:
           free -h || true
           swapon --show || true
           df -h || true
+          ccache -s || true
           sudo dmesg | grep -iE 'out of memory|oom|killed process' | tail -30 || true
 
       - name: Upload boot image
